@@ -1,29 +1,71 @@
 // You can edit ALL of the code here
-
 const shows = [
   { id: 82, name: "Game of Thrones" },
   { id: 431, name: "Friends" },
-  { id: 169, name: "Breaking Bad" }
+  { id: 169, name: "Breaking Bad" },
+  { id: 4, name: "Arrow" },
+  { id: 73, name: "The Walking Dead" }
 ];
 
 let allEpisodes = []; 
 
 function setup() {
-  createShowSelector();
-  createSearchBar();
+  const rootElem = document.getElementById("root");
+  
+  // 1. Create a persistent Header for controls
+  const controls = document.createElement("section");
+  controls.id = "controls";
+  
+  // 2. Create a dedicated container for episodes (so we don't wipe the search bar)
+  const episodeContainer = document.createElement("div");
+  episodeContainer.id = "episodes-container";
+
+  rootElem.append(controls, episodeContainer);
+
+  createShowSelector(controls);
+  createSearchBar(controls);
+  createUtilityButtons(controls); // Unique: Sort & Shuffle
+  
   loadShowEpisodes(shows[0].id); 
 }
 
+// UNIQUE: Added Sorting and Shuffle functionality
+function createUtilityButtons(container) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "utility-wrapper";
 
-// Show Selector Dropdown
-function createShowSelector() {
-  const rootElem = document.getElementById("root");
+  // Shuffle Button
+  const shuffleBtn = document.createElement("button");
+  shuffleBtn.textContent = "🎲 Surprise Me!";
+  shuffleBtn.onclick = () => {
+    const randomEp = allEpisodes[Math.floor(Math.random() * allEpisodes.length)];
+    makePageForEpisodes([randomEp]);
+    document.getElementById("search-input").value = "";
+  };
 
+  // Sort Selector
+  const sortSelect = document.createElement("select");
+  sortSelect.id = "sort-selector";
+  sortSelect.innerHTML = `
+    <option value="default">Sort by: Release Date</option>
+    <option value="rating">Sort by: Highest Rated</option>
+  `;
+  
+  sortSelect.addEventListener("change", (e) => {
+    let sorted = [...allEpisodes];
+    if (e.target.value === "rating") {
+      sorted.sort((a, b) => (b.rating?.average || 0) - (a.rating?.average || 0));
+    }
+    makePageForEpisodes(sorted);
+  });
+
+  wrapper.append(shuffleBtn, sortSelect);
+  container.appendChild(wrapper);
+}
+
+function createShowSelector(container) {
   const select = document.createElement("select");
   select.id = "show-selector";
-  select.style.marginBottom = "10px";
-  select.style.padding = "5px";
-  select.style.fontSize = "16px";
 
   shows.forEach(show => {
     const option = document.createElement("option");
@@ -32,116 +74,80 @@ function createShowSelector() {
     select.appendChild(option);
   });
 
-  rootElem.appendChild(select);
+  container.appendChild(select);
 
   select.addEventListener("change", e => {
-    const showId = parseInt(e.target.value);
-    loadShowEpisodes(showId);
+    loadShowEpisodes(parseInt(e.target.value));
+    document.getElementById("search-input").value = "";
   });
 }
 
-
-// Search Input
-function createSearchBar() {
-  const rootElem = document.getElementById("root");
-
+function createSearchBar(container) {
   const input = document.createElement("input");
   input.id = "search-input";
   input.type = "text";
-  input.placeholder = "Search episodes by name or code...";
-  input.style.margin = "10px 0 20px";
-  input.style.padding = "5px";
-  input.style.width = "100%";
-  input.style.fontSize = "16px";
+  input.placeholder = "Search episodes...";
 
-  rootElem.appendChild(input);
+  container.appendChild(input);
 
   input.addEventListener("input", e => {
     const query = e.target.value.toLowerCase();
     const filtered = allEpisodes.filter(ep => {
       const code = getEpisodeCode(ep.season, ep.number).toLowerCase();
-      return ep.name.toLowerCase().includes(query) || code.includes(query);
+      return ep.name.toLowerCase().includes(query) || 
+             (ep.summary && ep.summary.toLowerCase().includes(query)) || 
+             code.includes(query);
     });
     makePageForEpisodes(filtered);
   });
 }
 
+async function loadShowEpisodes(showId) {
+  const container = document.getElementById("episodes-container");
+  container.innerHTML = `<p class="loading">Loading episodes...</p>`;
 
-// Load Episodes from API
-function loadShowEpisodes(showId) {
-  const rootElem = document.getElementById("root");
-
-  // Keep dropdown and search input
-  const dropdown = document.getElementById("show-selector");
-  const searchInput = document.getElementById("search-input");
-
-  rootElem.innerHTML = ""; 
-  rootElem.appendChild(dropdown);
-  rootElem.appendChild(searchInput);
-
-  fetch(`https://api.tvmaze.com/shows/${showId}/episodes`)
-    .then(res => res.json())
-    .then(episodes => {
-      allEpisodes = episodes; 
-      makePageForEpisodes(episodes);
-    })
-    .catch(err => {
-      rootElem.innerHTML += `<p>Failed to load episodes for this show.</p>`;
-      console.error(err);
-    });
+  try {
+    const res = await fetch(`https://api.tvmaze.com/shows/${showId}/episodes`);
+    const episodes = await res.json();
+    allEpisodes = episodes;
+    
+    // Reset sort selector to default on new show load
+    document.getElementById("sort-selector").value = "default";
+    makePageForEpisodes(episodes);
+  } catch (err) {
+    container.innerHTML = `<p>Error loading episodes. Please try again later.</p>`;
+  }
 }
 
-// Helper: Format Episode Code
-function getEpisodeCode(season, number) {
-  const s = String(season).padStart(2, "0");
-  const e = String(number).padStart(2, "0");
-  return `S${s}E${e}`;
+function getEpisodeCode(s, n) {
+  return `S${String(s).padStart(2, "0")}E${String(n).padStart(2, "0")}`;
 }
 
-
-// Render Episodes
 function makePageForEpisodes(episodeList) {
-  const rootElem = document.getElementById("root");
-
-  // Remove all episode cards except dropdown & search
-  const dropdown = document.getElementById("show-selector");
-  const searchInput = document.getElementById("search-input");
-  rootElem.innerHTML = "";
-  rootElem.appendChild(dropdown);
-  rootElem.appendChild(searchInput);
+  const container = document.getElementById("episodes-container");
+  container.innerHTML = ""; 
 
   episodeList.forEach(episode => {
     const episodeDiv = document.createElement("div");
     episodeDiv.className = "episode";
 
     const code = getEpisodeCode(episode.season, episode.number);
+    const rating = episode.rating?.average ? `⭐ ${episode.rating.average}` : "No rating";
 
     episodeDiv.innerHTML = `
-      <h2>${code} - ${episode.name}</h2>
-      <p>Season ${episode.season}, Episode ${episode.number}</p>
-      ${
-        episode.image
-          ? `<img src="${episode.image.medium}" alt="${episode.name}">`
-          : ""
-      }
+      <div class="episode-header">
+        <span class="rating-badge">${rating}</span>
+        <h2>${code} - ${episode.name}</h2>
+      </div>
+      ${episode.image ? `<img src="${episode.image.medium}" alt="${episode.name}">` : ""}
       <div class="summary">
         ${episode.summary || "No summary available."}
       </div>
+      <a href="${episode.url}" target="_blank" class="view-link">View on TVMaze</a>
     `;
 
-    rootElem.appendChild(episodeDiv);
+    container.appendChild(episodeDiv);
   });
-
-  // TVMaze attribution
-  const attribution = document.createElement("footer");
-  attribution.innerHTML = `
-    <p>
-      Data originally from
-      <a href="https://www.tvmaze.com" target="_blank">TVMaze.com</a>
-    </p>
-  `;
-  rootElem.appendChild(attribution);
 }
-
 
 window.onload = setup;
